@@ -1,0 +1,46 @@
+:root {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  background: #eef2f6;
+  color: #132437;
+  line-height: 1.55;
+  --panel: #fff;
+  --active: #264dd0;
+  --muted: #465e75;
+  --line: #c8d4e1;
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,h4,p,ul {margin:0}
+header {background:#172c48;color:#edf5ff;padding:1.7rem 0}
+header p {color:#c9d8ef}
+header div,main {max-width:62rem;margin:auto;padding-inline:1rem}
+main {padding-block:1.3rem 4rem}
+h1 {font-size:clamp(1.8rem,6vw,3rem)}
+h2 {margin-block:.5rem;font-size:1.4rem}
+h3 {font-size:1.08rem}
+p {overflow-wrap:anywhere}
+#rooms {display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.75rem}
+.panel {background:var(--panel);padding:.85rem;min-width:0;border:1px solid var(--line);border-radius:.5rem}
+#work > .panel {margin-bottom:.75rem}
+.actions {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;margin:.65rem 0}
+button {font:inherit;cursor:pointer;border:1px solid var(--active);color:white;background:var(--active);
+  border-radius:.35rem;min-height:2.6rem;padding:.4rem .75rem}
+button.secondary {color:var(--active);background:white}
+button:disabled {background:#e7edf3;border-color:#c5cfdb;color:#54677a;cursor:default}
+:focus-visible {outline:3px solid #9d4a10;outline-offset:2px}
+.hint {color:var(--muted)}
+.problem {color:#8c351e}
+.items {list-style:none;padding:0}
+.items li {border-bottom:1px solid var(--line);padding:.55rem 0}
+.items li:last-child {border-bottom:0}
+label {display:grid;gap:.25rem;margin:.25rem 0}
+select,input {width:100%;min-width:0;font:inherit;padding:.42rem;border:1px solid #728aa4;border-radius:.3rem}
+fieldset {border:1px solid var(--line);border-radius:.35rem;margin:.8rem 0;padding:.55rem}
+#status {min-height:2rem}
+a {color:#173fa7}
+.facts {display:grid;grid-template-columns:minmax(8rem,1fr) 2fr;gap:.18rem;margin:.4rem 0}
+.facts dt {color:var(--muted)}
+.facts dd {margin:0;overflow-wrap:anywhere}
+.inspection-meter {margin:.5rem 0}
+.inspection-meter progress {width:100%;accent-color:var(--active)}
+.inspection-layout {display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}
+button[aria-pressed="true"] {background:var(--active);color:white}

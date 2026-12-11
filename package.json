@@ -1,0 +1,19 @@
+{
+  "name": "wearable-demo-bench",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": "22.23.4"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node measurement/build.js",
+    "start": "node desk/start.js",
+    "acceptance": "node measurement/acceptance.js"
+  },
+  "dependencies": {
+    "rollup": "3.29.5",
+    "playwright-core": "1.56.0"
+  }
+}
