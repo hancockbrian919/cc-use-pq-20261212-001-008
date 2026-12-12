@@ -72,7 +72,8 @@ export function markdown(report) {
       '### 请求时间线','',...trafficTable(variant),'');
   }
   lines.push('## 体验核对','','签发记录 '+split.outcome.records.length+' 份。',
-    '样机领取响应中断后通过原操作号确认。两种构建的采样、领用与对照结果一致。','');
+    '撤回办理新增业务数据 '+format(split.withdrawTraffic)+' 字节（预算 9,000 字节）。',
+    '样机领取响应中断后通过原操作号确认；撤回片段不随任何业务响应返回，撤回后对照只给不足提示。两种构建的采样、领用、撤回与对照结果一致。','');
   return lines.join('\n');
 }
 

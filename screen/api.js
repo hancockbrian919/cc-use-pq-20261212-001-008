@@ -20,3 +20,10 @@ export function operate(room,kind,key,value) {
     body:JSON.stringify(value),
   });
 }
+export function withdraw(code,key,value) {
+  return get('record/'+code+'/withdraw',{
+    method:'POST',
+    headers:{'content-type':'application/json','x-operation':key},
+    body:JSON.stringify(value),
+  });
+}

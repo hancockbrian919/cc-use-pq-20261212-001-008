@@ -390,3 +390,128 @@ test('revision checks and receipt survive a reopen on the native SQLite database
   assert.equal(last.dispatch('north','sign','persist-sign',{revision:1}).record,'north-2');
   assert.equal(last.records().length,1);
 });
+
+test('withdrawal requires the original relation token and keeps the signed archive',t=>{
+  const model=fixture(t);
+  const op=operator(model,'north');
+  op.choose('iris-east');
+  const code=op.sign().record;
+  const token=model.signed(code).withdrawToken;
+  assert.ok(/^[0-9a-f]{24}$/.test(token));
+  refused('relation',()=>model.withdraw(code,'bad-token-order',{token:'nope',evidence:['S1']}));
+  refused('relation',()=>model.withdraw(code,'missing-token-order',{evidence:['S1']}));
+  refused('record',()=>model.withdraw('north-1','missing-record-order',{token,evidence:['S1']}));
+  // 关系校验失败不会写入任何办理
+  assert.equal(model.timeline('north').length,2);
+  assert.equal(model.signed(code).withdrawn,undefined);
+});
+
+test('withdrawal redacts fragments everywhere and recomputes the retained summary',t=>{
+  const model=fixture(t);
+  const left=operator(model,'north');
+  const right=operator(model,'south');
+  left.choose('iris-east');
+  const a=left.sign().record;
+  right.choose('sparrow');
+  const b=right.sign().record;
+  const token=model.signed(a).withdrawToken;
+  const result=model.withdraw(a,'withdraw-order-1',{token,evidence:['S1','S2','S3']});
+  assert.equal(result.retained,3);
+  assert.equal(result.sufficient,false);
+  const shown=model.signed(a);
+  assert.deepEqual(shown.summary.included.map(row=>row.id),['S4','S5','S6']);
+  assert.equal(shown.summary.considered,3);
+  assert.equal(shown.summary.sufficient,false);
+  assert.equal(Object.hasOwn(shown,'withdrawToken'),false);
+  assert.equal(shown.withdrawn,true);
+  assert.deepEqual(shown.withdrawalMarks,[{at:shown.withdrawalMarks[0].at,evidence:['S1','S2','S3']}]);
+  // 索引仍能查到签发发生过与撤回时点，但不暴露明细
+  const index=model.records().find(row=>row.code===a);
+  assert.equal(index.withdrawnCount,3);
+  assert.ok(index.withdrawnAt);
+  assert.equal(Object.hasOwn(index,'summary'),false);
+  // 查阅、下载都不再含撤回片段，但保留撤回时点
+  const slip=model.printable(a);
+  assert.ok(!slip.includes('S1\t')&&!slip.includes('S2\t')&&!slip.includes('S3\t'));
+  assert.ok(slip.includes('撤回办理')&&slip.includes('S1、S2、S3'));
+  // 对照只按保留部分，且不再给领先结论；未受影响的另一份档案保持完整
+  const comparison=model.comparison(a,b);
+  assert.equal(comparison.outcome,'insufficient');
+  assert.deepEqual(comparison.rows.map(row=>row.id),['S4','S5','S6']);
+  assert.ok(comparison.left.withdrawnAt);
+  assert.equal(comparison.right.withdrawnCount,0);
+  assert.equal(model.signed(b).withdrawn,undefined);
+  assert.ok(model.printable(b).includes('S1\t'));
+});
+
+test('a repeated withdrawal delivery is processed once and already withdrawn fragments are refused',t=>{
+  const model=fixture(t);
+  const op=operator(model,'north');
+  op.choose('iris-east');
+  const code=op.sign().record;
+  const token=model.signed(code).withdrawToken;
+  const payload={token,evidence:['S1','S2']};
+  const first=model.withdraw(code,'same-withdrawal',payload);
+  assert.equal(first.reused,false);
+  const replay=model.withdraw(code,'same-withdrawal',payload);
+  assert.equal(replay.reused,true);
+  assert.deepEqual(replay,{...first,reused:true});
+  assert.equal(model.signed(code).withdrawalMarks.length,1);
+  // 同操作号不同内容 -> 拒绝，避免借重放改变办理
+  refused('different_order',()=>model.withdraw(code,'same-withdrawal',{token,evidence:['S3']}));
+  // 新来件再次撤回已办片段 -> 拒绝；撤回其余片段则形成第二条台账
+  refused('already_withdrawn',()=>model.withdraw(code,'second-withdrawal',{token,evidence:['S1']}));
+  const second=model.withdraw(code,'third-withdrawal',{token,evidence:['S3','S4']});
+  assert.equal(second.reused,false);
+  assert.deepEqual(model.signed(code).withdrawalMarks.map(mark=>mark.evidence),
+    [['S1','S2'],['S3','S4']]);
+  // 不属于该记录的片段、空清单、重复编号都不能办理
+  refused('evidence',()=>model.withdraw(code,'fourth-withdrawal',{token,evidence:['S99']}));
+  refused('evidence',()=>model.withdraw(code,'fifth-withdrawal',{token,evidence:[]}));
+  const mixed=model.withdraw(code,'sixth-withdrawal',{token,evidence:['S5','S5']});
+  assert.deepEqual(mixed.withdrawn,['S5']);
+});
+
+test('withdrawing all fragments leaves an auditable record without evidence payload',t=>{
+  const model=fixture(t);
+  const op=operator(model,'north');
+  op.choose('iris-east');
+  const code=op.sign().record;
+  const token=model.signed(code).withdrawToken;
+  const all=model.signed(code).summary.included.map(row=>row.id);
+  model.withdraw(code,'remove-all',{token,evidence:all});
+  const shown=model.signed(code);
+  assert.deepEqual(shown.summary.included,[]);
+  assert.equal(shown.summary.considered,0);
+  assert.equal(shown.summary.successRate,null);
+  assert.equal(shown.summary.bands.length,0);
+  assert.equal(shown.withdrawalMarks[0].evidence.length,6);
+  // 旧编号仍可查到签发与撤回时点
+  assert.ok(shown.at&&shown.withdrawalMarks[0].at);
+  const slip=model.printable(code);
+  assert.ok(slip.includes('撤回办理')&&!slip.includes('\tvalid'));
+});
+
+test('withdrawal survives reopening the native SQLite database',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'bench-withdraw-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const path=join(directory,'bench.sqlite');
+  const first=experience(path);
+  first.dispatch('north','choose','db-choose-01',{revision:0,device:'iris-east',scenario:'captions'});
+  const signed=first.dispatch('north','sign','db-signing-02',{revision:1});
+  const token=first.signed(signed.record).withdrawToken;
+  first.withdraw(signed.record,'db-withdraw-03',{token,evidence:['S1']});
+  first.close();
+
+  const second=experience(path);
+  try {
+    const shown=second.signed(signed.record);
+    assert.equal(shown.withdrawn,true);
+    assert.deepEqual(shown.summary.included.map(row=>row.id),
+      ['S2','S3','S4','S5','S6']);
+    // 重放同一撤回操作号仍只返回原回执
+    const replay=second.withdraw(signed.record,'db-withdraw-03',{token,evidence:['S1']});
+    assert.equal(replay.reused,true);
+    assert.equal(shown.withdrawalMarks.length,1);
+  } finally {second.close();}
+});

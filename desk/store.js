@@ -23,6 +23,7 @@ export function openStore(path) {
   const selectDesk=db.prepare('SELECT value FROM desks WHERE id=?');
   const selectDesks=db.prepare('SELECT value FROM desks ORDER BY rowid');
   const updateDesk=db.prepare('UPDATE desks SET value=? WHERE id=?');
+  const updateRecord=db.prepare('UPDATE records SET value=? WHERE code=?');
   const selectRecord=db.prepare('SELECT value FROM records WHERE code=?');
   const selectRecords=db.prepare('SELECT value FROM records ORDER BY rowid');
   const record=db.prepare('INSERT INTO records VALUES (?,?)');
@@ -79,10 +80,27 @@ export function openStore(path) {
       return {...response,reused:false};
     });
   }
+
+  function mutateRecord(code, kind, key, input, transition) {
+    ensure(typeof key==='string'&&/^[a-z0-9_-]{8,80}$/i.test(key),400,'key','操作号格式不正确');
+    const signature=JSON.stringify(canonical({code,kind,input}));
+    return transaction(()=>{
+      const old=selectOrder.get(key);
+      if (old) {
+        ensure(old.signature===signature,409,'different_order','操作号已用于另一项办理');
+        return {...decode(old),reused:true};
+      }
+      const transitionResult=transition(signed(code));
+      updateRecord.run(JSON.stringify(transitionResult.next),code);
+      const response=transitionResult.response;
+      order.run(key,signature,JSON.stringify(response));
+      return {...response,reused:false};
+    });
+  }
   return {
     all:()=>selectDesks.all().map(decode),
     records:()=>selectRecords.all().map(decode),
-    group,signed,mutate,
+    group,signed,mutate,mutateRecord,
     close:()=>db.close(),
   };
 }

@@ -73,9 +73,15 @@ export function http(model,directory) {
       const url=new URL(req.url,'http://localhost');
       const path=url.pathname;
       if (req.method==='POST') {
-        const match=path.match(/^\/api\/room\/([a-z]+)\/(choose|window|cancel|sign)$/);
-        ensure(match,404,'route','没有此办理入口');
-        const value=model.dispatch(match[1],match[2],req.headers['x-operation'],await body(req));
+        const roomAction=path.match(/^\/api\/room\/([a-z]+)\/(choose|window|cancel|sign)$/);
+        if (roomAction) {
+          const value=model.dispatch(roomAction[1],roomAction[2],req.headers['x-operation'],await body(req));
+          return json(res,value.reused?200:201,value);
+        }
+        const withdrawal=path.match(/^\/api\/record\/([a-z]+-\d+)\/withdraw$/);
+        ensure(withdrawal,404,'route','没有此办理入口');
+        ensure(req.headers['x-operation'],400,'key','操作号格式不正确');
+        const value=model.withdraw(withdrawal[1],req.headers['x-operation'],await body(req));
         return json(res,value.reused?200:201,value);
       }
       ensure(req.method==='GET',405,'method','此入口只可读取');

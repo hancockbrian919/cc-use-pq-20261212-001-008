@@ -33,12 +33,16 @@ export function observations(scenario,device,window) {
   const source=demoSignals(scenario,device);
   const included=source.filter(row=>row.second>=window.from && row.second<window.through)
     .map(row=>({...row,result:classify(row,scenario)}));
+  return buildSummary(scenario,window,included,source.length);
+}
+
+export function buildSummary(scenario,window,included,originalCount) {
   const outcome=aggregate(included);
   return {
     window,
     included,
     ...outcome,
-    coverage:quotient(included.length,source.length),
+    coverage:quotient(included.length,originalCount),
     sufficient:outcome.considered>=scenario.minSamples && outcome.counts.valid>=Math.ceil(scenario.minSamples/2),
   };
 }

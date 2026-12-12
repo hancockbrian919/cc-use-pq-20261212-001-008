@@ -10,7 +10,12 @@ export function displayComparison(host,data) {
     host.replaceChildren(title,p(data.reason,{class:'problem'}));
     return;
   }
-  host.replaceChildren(title,p(direction[data.outcome],{'data-outcome':data.outcome}),
+  const withdrawnNote=(data.left.withdrawnCount||data.right.withdrawnCount)
+    ? p('撤回片段已排除，仅按保留部分对照',{class:'hint','data-comparison-withdrawn':true})
+    : null;
+  host.replaceChildren(title,
+    p(direction[data.outcome],{'data-outcome':data.outcome}),
+    ...(withdrawnNote?[withdrawnNote]:[]),
     p('共同纳入 '+data.common+' 条 · 双侧有效 '+data.numberOfSharedSuccesses+' 条'),
     p('有效率 '+data.rates.left+'% / '+data.rates.right+'%'),
     p('有效响应中位数 '+data.latency.left+' ms / '+data.latency.right+' ms'),

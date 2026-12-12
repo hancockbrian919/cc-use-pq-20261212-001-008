@@ -1,6 +1,6 @@
 import {availableScenarios,suggestions} from '../devices/catalog.js';
 import {adjust,attempt,choose,ensure,requireDesk,requireHeld,requireScenario,requireUnit,versionIs} from '../trials/rules.js';
-import {compare,indexRecord,print,sign} from '../trials/records.js';
+import {compare,indexRecord,present,print,sign} from '../trials/records.js';
 import {bands} from '../trials/analysis.js';
 import {openStore} from './store.js';
 import {deviceIndex,unitOverview} from '../devices/inspection.js';
@@ -61,10 +61,34 @@ export function experience(path,clock=()=>new Date()) {
     requireUnit(id);
     return unitOverview(store.all()).find(row => row.id === id);
   }
+  function withdraw(code,key,input) {
+    const evidence=[...new Set(Array.isArray(input.evidence)?input.evidence:[])];
+    ensure(evidence.length,422,'evidence','请指明要撤回的试用片段');
+    ensure(evidence.every(id=>typeof id==='string'&&/^[a-z0-9-]{1,40}$/i.test(id)),
+      422,'evidence','撤回片段编号格式不正确');
+    return store.mutateRecord(code,'withdraw',key,{token:input.token??null,evidence},record=>{
+      ensure(input.token&&input.token===record.withdrawToken,403,'relation',
+        '只有与原试用关系一致的来件才能撤回这份记录');
+      const removed=new Set(record.withdrawals.flatMap(entry=>entry.evidence));
+      const available=new Set(record.summary.included.map(row=>row.id));
+      ensure(evidence.every(id=>available.has(id)),409,'evidence','片段不属于这份记录或已撤回');
+      ensure(!evidence.some(id=>removed.has(id)),409,'already_withdrawn','该片段的撤回已办理，不能重复处理');
+      const at=clock().toISOString();
+      const next={...record,withdrawals:[...record.withdrawals,{at,evidence}]};
+      const shown=present(next);
+      return {
+        next,
+        response:{
+          code,record:code,withdrawnAt:at,withdrawn:evidence,
+          retained:shown.summary.included.length,sufficient:shown.summary.sufficient,reused:false,
+        },
+      };
+    });
+  }
   return {
-    rooms,work,devices,sample,dispatch,inventory,inspect,
+    rooms,work,devices,sample,dispatch,inventory,inspect,withdraw,
     timeline:id=>store.group(id).history,
-    signed:store.signed,
+    signed:code=>present(store.signed(code)),
     records:()=>store.records().map(indexRecord),
     comparison:(first,second)=>compare(store.signed(first),store.signed(second)),
     printable:code=>print(store.signed(code)),

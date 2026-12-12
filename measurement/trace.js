@@ -10,6 +10,7 @@ export function kind(path) {
   if (path.endsWith('/devices')) return 'devices';
   if (path.endsWith('/sample')) return 'sample';
   if (path.endsWith('/timeline')) return 'timeline';
+  if (path.endsWith('/withdraw')) return 'withdraw';
   if (path.startsWith('/api/record')) return 'record';
   if (path === '/api/compare') return 'comparison';
   if (path.endsWith('.js')) return 'script';

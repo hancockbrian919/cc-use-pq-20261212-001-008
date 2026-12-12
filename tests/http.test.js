@@ -114,6 +114,56 @@ test('public API reports user-facing status without writing an unrecognized oper
   assert.equal(model.timeline('north').length,0);
 });
 
+test('withdrawal endpoint enforces relation, idempotency, redaction and no-store',async t=>{
+  const {model,origin,send,post}=await application(t);
+  await post('north','choose','withdraw-choose',{device:'iris-east',scenario:'captions',revision:0});
+  const signed=await post('north','sign','withdraw-sign',{revision:1});
+  const code=signed.body.record;
+  const token=(await send('/api/record/'+code)).body.withdrawToken;
+  const postWithdraw=(key,body)=>send('/api/record/'+code+'/withdraw',{
+    method:'POST',headers:{'content-type':'application/json','x-operation':key},
+    body:JSON.stringify(body),
+  });
+  // 缺少操作号
+  const noKey=await fetch(origin+'/api/record/'+code+'/withdraw',{
+    method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({token,evidence:['S1']}),
+  });
+  assert.equal((await noKey.json()).code,'key');
+  // 关系口令不符
+  const forbidden=await postWithdraw('withdraw-bad-token',{token:'forged',evidence:['S1']});
+  assert.equal(forbidden.status,403);
+  assert.equal(forbidden.body.code,'relation');
+  // 正常办理
+  const ok=await postWithdraw('withdraw-order-1',{token,evidence:['S1','S2','S3']});
+  assert.equal(ok.status,201);
+  assert.deepEqual(ok.body.withdrawn,['S1','S2','S3']);
+  assert.equal(ok.headers.get('cache-control'),'no-store');
+  // 重复送达：同操作号同内容返回原回执，只处理一次
+  const replay=await postWithdraw('withdraw-order-1',{token,evidence:['S1','S2','S3']});
+  assert.equal(replay.status,200);
+  assert.equal(replay.body.reused,true);
+  assert.equal(replay.body.withdrawnAt,ok.body.withdrawnAt);
+  assert.equal(model.signed(code).withdrawalMarks.length,1);
+  // 已撤回片段再次办理被拒
+  const again=await postWithdraw('withdraw-order-2',{token,evidence:['S1']});
+  assert.equal(again.status,409);
+  assert.equal(again.body.code,'already_withdrawn');
+  // 查阅与下载均不再含撤回片段，且不返回口令
+  const detail=await send('/api/record/'+code);
+  assert.equal(detail.body.withdrawn,true);
+  assert.equal(Object.hasOwn(detail.body,'withdrawToken'),false);
+  assert.deepEqual(detail.body.summary.included.map(row=>row.id),['S4','S5','S6']);
+  const slip=await (await fetch(origin+'/api/record/'+code+'.txt')).text();
+  assert.ok(!slip.includes('S1\t'));
+  assert.ok(slip.includes('撤回办理'));
+  // 未受影响记录仍可独立下载
+  await post('south','choose','other-choose',{device:'sparrow',scenario:'captions',revision:0});
+  const other=(await post('south','sign','other-sign',{revision:1})).body.record;
+  const otherSlip=await (await fetch(origin+'/api/record/'+other+'.txt')).text();
+  assert.ok(otherSlip.includes('S1\t'));
+});
+
 test('both builds lock manifest bytes and serve entry and deferred resources with distinct policies',async t=>{
   const output=await mkdtemp(join(tmpdir(),'bench-assets-'));
   t.after(()=>rm(output,{recursive:true,force:true}));
@@ -165,6 +215,8 @@ test('browser measurement retains failures, phase offsets and layout windows',()
   assert.equal(ordered[0].started,undefined);
   assert.equal(kind('/api/room/north/sample'),'sample');
   assert.equal(kind('/api/room/north/timeline'),'timeline');
+  assert.equal(kind('/api/record/north-4/withdraw'),'withdraw');
+  assert.equal(kind('/api/record/north-4.txt'),'record');
   assert.equal(kind('/chunks/samples.js'),'script');
   assert.ok(Math.abs(stability([{at:0,value:.03},{at:600,value:.04},{at:2000,value:.06}])-.07)<1e-9);
 });

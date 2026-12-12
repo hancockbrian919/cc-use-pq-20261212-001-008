@@ -17,16 +17,33 @@ export async function archive(host,signal,selected) {
   const inspect=code=>run(async scope=>{
     const data=await get('record/'+code,{signal:scope});
     if(scope.aborted) return;
-    const {showSample}=await import('./samples.js');
+    const [{showSample},{withdrawEntry}]=await Promise.all([
+      import('./samples.js'),import('./withdrawal.js'),
+    ]);
     if(scope.aborted) return;
     const metrics=box();
     showSample(metrics,data.summary);
-    detail.replaceChildren(heading(3,data.deviceName,{'data-record':data.code}),
+    const withdrawal=box();
+    const refresh=()=>inspect(code);
+    await withdrawEntry(withdrawal,data,scope,refresh);
+    const withdrawnLine=data.withdrawn
+      ? p('记录已部分撤回 · 撤回片段 '+data.withdrawalMarks.map(mark=>mark.evidence.join('、')).join('、'),
+        {class:'hint','data-record-withdrawn':data.code})
+      : null;
+    detail.replaceChildren(
+      heading(3,data.deviceName,{'data-record':data.code,
+        'data-withdrawn':String(Boolean(data.withdrawn))}),
       p(data.scenarioTitle+' · 固件 '+data.firmware+' · '+data.serial),
-      p('签发 '+data.at),metrics,action(node('a',{href:'/api/record/'+code+'.txt',download:true},'下载体验记录')));
+      p('签发 '+data.at),
+      ...(withdrawnLine?[withdrawnLine]:[]),
+      metrics,withdrawal,
+      action(node('a',{href:'/api/record/'+code+'.txt',download:true},'下载体验记录')),
+    );
   });
   const visible=items.map(row=>item(heading(3,row.deviceName),p(row.scenarioTitle),
     p('签发 '+row.at,{class:'hint'}),
+    p(row.withdrawnCount?'已撤回 '+row.withdrawnCount+' 段 · 撤回于 '+row.withdrawnAt:'记录有效',
+      {'data-record-state':row.code,class:row.withdrawnCount?'hint':undefined}),
     action(button('查看记录',()=>inspect(row.code),{'data-detail':row.code}))));
   const select=(name,initial)=>node('select',{name},...items.map((row,i)=>node('option',
     {value:row.code,selected:i===initial},row.code+' · '+row.deviceName)));
